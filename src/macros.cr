@@ -864,7 +864,11 @@ module EventHandler
         # `_emit` with each handler's exception caught into *errors* (created
         # if `nil`), which is returned: the same snapshot dispatch and
         # once-handler claim.
-        protected def _emit_rescued(type : \{{event_class}}.class, event : \{{event_class}}, errors : ::Array(::Exception)?) : ::Array(::Exception)?
+        #
+        # *errors* (an `Array(Exception)?`) is left unrestricted: a nilable
+        # restriction keeps the compiler from ordering these overloads by
+        # *type*, and an event would go to the handlers of its parent class.
+        protected def _emit_rescued(type : \{{event_class}}.class, event : \{{event_class}}, errors) : ::Array(::Exception)?
           \{% if ::EventHandler::EMIT_COPY_ON_WRITE %}
             handlers = \{{ handlers_list.id }}
           \{% else %}
