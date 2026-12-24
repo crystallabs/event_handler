@@ -743,16 +743,25 @@ module EventHandler
           # Per fired once-handler this costs one lock and (under copy-on-write)
           # one array copy — the same as the single batched pass it replaces
           # when one once-handler fires per emit, which is the usual case
-          # (`wait`, a single `once`). The `RemoveHandlerEvent` is emitted by
-          # `_off_first`, outside the lock, before the handler runs.
+          # (`wait`, a single `once`). The `RemoveHandlerEvent` is emitted
+          # outside the lock, before the handler runs.
           handlers.each do |handler|
             if handler.once?
               # The list is named by its class, not by *type*: this method
               # also serves `emit(Derived, base_event)`, where *type* would
               # look for the handler in the derived event's list.
-              next unless _off_first(\{{ event_class }}) { |h| h.same?(handler) }
+              next unless _take_first(\{{ event_class }}) { |h| h.same?(handler) }
+              # The handler is already removed, so it must get its run even if
+              # a `RemoveHandlerEvent` listener raises: a `wait`ing fiber would
+              # otherwise never be woken. The exception still ends the dispatch.
+              begin
+                emit_remove_handler_event \{{ event_class }}, handler
+              ensure
+                handler.call(event, async)
+              end
+            else
+              handler.call(event, async)
             end
-            handler.call(event, async)
           end
 
           event

@@ -111,6 +111,16 @@ module EventHandler
 
     # A once-handler is removed before it runs, so one that raises is gone
     # and does not fire again on the next emit.
+    it "still runs a once-handler whose removal a RemoveHandlerEvent listener raises on" do
+      c = TestReentrantOnce.new
+      ran = 0
+      c.on(RemoveHandlerEvent) { raise "listener" }
+      c.once(ReentrantOnceEvent) { ran += 1 }
+      expect_raises(Exception, "listener") { c.emit ReentrantOnceEvent, 1 }
+      ran.should eq 1
+      c.has_handlers?(ReentrantOnceEvent).should be_false
+    end
+
     it "removes a raising once-handler" do
       c = TestReentrantOnce.new
       calls = 0
