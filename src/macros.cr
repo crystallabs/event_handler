@@ -465,23 +465,22 @@ module EventHandler
         # handler is removed first (`remove_all_handlers`, `off(type)`), the
         # waiting fiber stays parked. Tear down an emitter that may have
         # waiters only after they have been released.
-        def wait(type : \{{event_class}}.class, handler : ::Proc(\{{event_class}}, ::Nil)?, async = ::EventHandler.async?, at = ::EventHandler.at_end, async_send = ::EventHandler.async_send?)
+        def wait(type : \{{event_class}}.class, handler : ::Proc(\{{event_class}}, ::Nil), async = ::EventHandler.async?, at = ::EventHandler.at_end, async_send = ::EventHandler.async_send?)
           # Room for the one event the once-handler sends: it may be emitted
           # before this fiber reaches `receive`, even by this fiber itself (from
           # an `AddHandlerEvent` listener), where an unbuffered send would
           # deadlock.
           channel = ::Channel(\{{event_class}}).new(1)
           once type, channel, async_send, at
-          e = channel.receive
-          # Guard against a nil *handler*: the parameter is explicitly typed as
-          # nilable, but building (and calling) a `wrapper` from a nil proc is a
-          # type error / nil dispatch. When no handler is given, just return the
-          # received event, mirroring the handler-less `wait` overload.
-          if handler
-            wrapper(type, handler, true, async, at).call e
-          else
-            e
-          end
+          wrapper(type, handler, true, async, at).call channel.receive
+        end
+        # :ditto:
+        #
+        # The `nil` *handler* form. An overload of its own rather than a nilable
+        # restriction above, which would keep the compiler from ordering these
+        # overloads by *type*: `wait(Derived, handler)` would wait for `Base`.
+        def wait(type : \{{event_class}}.class, handler : ::Nil, async = ::EventHandler.async?, at = ::EventHandler.at_end, async_send = ::EventHandler.async_send?)
+          wait type, async_send, at
         end
         # :ditto:
         #
