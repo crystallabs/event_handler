@@ -275,8 +275,11 @@ module EventHandler
             current = \{{ handlers_list.id }}
             \{% if ::EventHandler::EMIT_COPY_ON_WRITE %}
               # Publish a fresh array so any in-flight `_emit` keeps iterating
-              # its captured snapshot. See `EMIT_COPY_ON_WRITE`.
-              updated = current ? current.dup : \{{ typed_list }}.new(1)
+              # its captured snapshot. See `EMIT_COPY_ON_WRITE`. Sized for the
+              # insertion below: a `dup` has no spare room and would be
+              # reallocated by it.
+              updated = \{{ typed_list }}.new(current ? current.size + 1 : 1)
+              updated.concat current if current
             \{% else %}
               updated = current || \{{ typed_list }}.new(1)
             \{% end %}
