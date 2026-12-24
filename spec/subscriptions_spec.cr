@@ -44,6 +44,37 @@ module EventHandler
       cancels.should eq 1
     end
 
+    it "still cancels a subscription re-armed after it was pruned" do
+      emitter = TestBag.new
+      bag = Subscriptions.new
+      pings = 0
+      cancelled = bag.on(emitter, PingEvent) { }
+      cancelled.off
+      empty = bag.add Subscription.new
+      40.times { bag.on(emitter, PingEvent) { } }
+
+      cancelled.on(emitter, PingEvent) { pings += 1 }
+      empty.on(emitter, PingEvent) { pings += 1 }
+      emitter.emit PingEvent
+      pings.should eq 2
+
+      bag.off
+      emitter.has_handlers?(PingEvent).should be_false
+    end
+
+    it "does not rejoin a bag torn down since the subscription was pruned" do
+      emitter = TestBag.new
+      bag = Subscriptions.new
+      sub = bag.on(emitter, PingEvent) { }
+      sub.off
+      40.times { bag.on(emitter, PingEvent) { } }
+      bag.off
+
+      sub.on(emitter, PingEvent) { }
+      bag.empty?.should be_true
+      sub.live?.should be_true
+    end
+
     it "tracks a subscription made elsewhere" do
       emitter = TestBag.new
       bag = Subscriptions.new

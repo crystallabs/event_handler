@@ -22,6 +22,10 @@ module EventHandler
     # an empty slot and for a plain teardown block (`Subscriptions#add`).
     getter wrapper : ::EventHandler::Wrapper(::Proc(::EventHandler::Event, ::Nil))?
 
+    # The `Subscriptions` lists this subscription was pruned from while dead,
+    # to rejoin when `#on` re-arms it (see `Subscriptions#add`).
+    @pruned_from : ::Array(::Array(Subscription))?
+
     # An empty (inactive) subscription, armed later via `#on`.
     def initialize
     end
@@ -74,7 +78,16 @@ module EventHandler
       @cancel = sub.cancel
       @wrapper = sub.wrapper
       @live = sub.live
+      if lists = @pruned_from
+        @pruned_from = nil
+        lists.each &.push(self)
+      end
       self
+    end
+
+    # Records that a bag dropped this subscription from *list*.
+    protected def pruned_from(list : ::Array(Subscription)) : ::Nil
+      (@pruned_from ||= [] of ::Array(Subscription)) << list
     end
 
     # The cancel closure, for a slot taking over this subscription (see `#on`).
@@ -116,7 +129,8 @@ module EventHandler
   # Subscriptions that are no longer live (`Subscription#live?`: cancelled
   # individually, or a `once` handler that fired) are dropped from the bag as
   # it grows, so a long-lived bag does not accumulate them, nor keep their
-  # handlers' closures alive.
+  # handlers' closures alive. One dropped this way rejoins the bag if it is
+  # re-armed (`Subscription#on`) before the bag's `#off`.
   #
   # Like the standard collections, neither class is synchronized: share one
   # between fibers running in parallel only under your own lock. (The
@@ -153,7 +167,13 @@ module EventHandler
     # returned, for the bag's bulk `#off`. Returns it.
     def add(subscription : Subscription) : Subscription
       if @subs.size >= @prune_at
-        @subs.select!(&.live?)
+        # Pruned in place: the array's identity stands for the bag up to its
+        # next `#off`, which replaces it, so a subscription re-armed after
+        # that pushes itself onto a discarded list rather than a new one.
+        subs = @subs
+        subs.select! do |sub|
+          sub.live? || (sub.pruned_from(subs); false)
+        end
         @prune_at = {16, @subs.size * 2}.max
       end
       @subs << subscription
