@@ -91,6 +91,15 @@ module EventHandler
       removed.sort_by(&.name).should eq [LazyStoreEventA, LazyStoreEventB].sort_by(&.name)
     end
 
+    it "whole-object remove_all_handlers leaves no handler behind when a listener raises" do
+      c = TestLazyStore.new
+      c.on(RemoveHandlerEvent) { raise "listener" }
+      c.on(LazyStoreEventA) { |_e| }
+      expect_raises(Exception, "listener") { c.remove_all_handlers emit: true }
+      c.has_handlers?(LazyStoreEventA).should be_false
+      c.has_handlers?(RemoveHandlerEvent).should be_false
+    end
+
     it "whole-object remove_all_handlers announces nothing by default" do
       c = TestLazyStore.new
       removed = 0

@@ -980,24 +980,28 @@ module EventHandler
           detached
         }
         return unless emit && store
-        store.each do |idx, list|
-          next if idx == \{{ remove_idx }}
-          \{% if ::EventHandler::EMIT_SKIP_WHEN_NO_HANDLERS %}
-            # No listener (left): nothing to announce, no `uniq` to build.
-            break unless _event_bit?(\{{ remove_idx }})
-          \{% end %}
-          type = _event_type_at idx
-          # The list is erased, but the announcement wants erased wrappers
-          # anyway (see `emit_remove_handler_event`); `uniq` compares by
-          # identity, which erasure preserves.
-          list.uniq.each do |w|
+        begin
+          store.each do |idx, list|
+            next if idx == \{{ remove_idx }}
             \{% if ::EventHandler::EMIT_SKIP_WHEN_NO_HANDLERS %}
+              # No listener (left): nothing to announce, no `uniq` to build.
               break unless _event_bit?(\{{ remove_idx }})
             \{% end %}
-            _emit ::EventHandler::RemoveHandlerEvent, type, w
+            type = _event_type_at idx
+            # The list is erased, but the announcement wants erased wrappers
+            # anyway (see `emit_remove_handler_event`); `uniq` compares by
+            # identity, which erasure preserves.
+            list.uniq.each do |w|
+              \{% if ::EventHandler::EMIT_SKIP_WHEN_NO_HANDLERS %}
+                break unless _event_bit?(\{{ remove_idx }})
+              \{% end %}
+              _emit ::EventHandler::RemoveHandlerEvent, type, w
+            end
           end
+        ensure
+          # Also when a listener raised: the emitter must end up empty.
+          remove_all_handlers ::EventHandler::RemoveHandlerEvent, true
         end
-        remove_all_handlers ::EventHandler::RemoveHandlerEvent, true
       end
 
     \{% end %}
