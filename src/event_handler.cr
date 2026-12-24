@@ -78,8 +78,13 @@ module EventHandler
       {% builds = false %}
       {% for m in inits %}
         {% if !T.abstract? && m.args.size > 0 && m.splat_index != 0 && m.args[1..-1].all? { |x| !x.default_value.is_a?(Nop) } %}
+          # What the parameter accepts is its restriction. That resolves from
+          # this module, so a name relative to the event's own namespace may
+          # not; the instance variable an `@param` assigns tells then.
+          {% restriction = m.args[0].restriction %}
+          {% param = restriction.is_a?(Path) || restriction.is_a?(Union) ? restriction.resolve? : nil %}
           {% ivar = T.instance_vars.find(&.name.==(m.args[0].internal_name)) %}
-          {% param = ivar ? ivar.type : (m.args[0].restriction.is_a?(Path) ? m.args[0].restriction.resolve? : nil) %}
+          {% param = ivar.type if !param && ivar %}
           {% builds = true if param && param.union_types.any? { |member| U <= member } %}
         {% end %}
       {% end %}
