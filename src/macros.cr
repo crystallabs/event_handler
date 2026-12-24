@@ -834,29 +834,30 @@ module EventHandler
           \{% if ::EventHandler::EMIT_SKIP_WHEN_NO_HANDLERS %}
             return unless _event_bit?(\{{ idx }}) || _event_bit?(\{{ any_idx }})
           \{% end %}
-          errors = [] of ::Exception
+          # Allocated by the first exception, so a clean dispatch costs nothing.
+          errors = nil
           \{% if idx != any_idx %}
             \{% if ::EventHandler::EMIT_SKIP_WHEN_NO_HANDLERS %}
               if _event_bit?(\{{ any_idx }})
-                _emit_rescued ::EventHandler::AnyEvent, ::EventHandler::AnyEvent.new(event), errors
+                errors = _emit_rescued ::EventHandler::AnyEvent, ::EventHandler::AnyEvent.new(event), errors
               end
             \{% else %}
-              _emit_rescued ::EventHandler::AnyEvent, ::EventHandler::AnyEvent.new(event), errors
+              errors = _emit_rescued ::EventHandler::AnyEvent, ::EventHandler::AnyEvent.new(event), errors
             \{% end %}
           \{% end %}
           _emit_rescued \{{ event_class }}, event, errors
-          errors unless errors.empty?
         end
 
-        # `_emit` with each handler's exception caught into *errors*: the
-        # same snapshot dispatch and once-handler claim.
-        protected def _emit_rescued(type : \{{event_class}}.class, event : \{{event_class}}, errors : ::Array(::Exception)) : ::Nil
+        # `_emit` with each handler's exception caught into *errors* (created
+        # if `nil`), which is returned: the same snapshot dispatch and
+        # once-handler claim.
+        protected def _emit_rescued(type : \{{event_class}}.class, event : \{{event_class}}, errors : ::Array(::Exception)?) : ::Array(::Exception)?
           \{% if ::EventHandler::EMIT_COPY_ON_WRITE %}
             handlers = \{{ handlers_list.id }}
           \{% else %}
             handlers = _event_handler_mutex.synchronize { \{{ handlers_list.id }}.try &.dup }
           \{% end %}
-          return unless handlers
+          return errors unless handlers
 
           handlers.each do |handler|
             if handler.once?
@@ -866,15 +867,16 @@ module EventHandler
               begin
                 emit_remove_handler_event \{{ event_class }}, handler
               rescue ex
-                errors << ex
+                (errors ||= [] of ::Exception) << ex
               end
             end
             begin
               handler.call(event, nil)
             rescue ex
-              errors << ex
+              (errors ||= [] of ::Exception) << ex
             end
           end
+          errors
         end
         # :ditto:
         def emit_rescued(type : \{{event_class}}.class, *args) : ::Array(::Exception)?
