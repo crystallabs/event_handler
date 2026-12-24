@@ -2,6 +2,9 @@ require "./spec_helper"
 
 EventHandler.event AnyDispatchEvent, x : Int32
 
+class AnyDispatchDerived < EventHandler::AnyEvent
+end
+
 module EventHandler
   class TestAnyDispatch
     include ::EventHandler
@@ -29,6 +32,16 @@ module EventHandler
       # original event — not an AnyEvent wrapping another AnyEvent.
       received.should be_a AnyEvent
       received.as(AnyEvent).event.should be inner
+    end
+
+    it "wraps an event of an AnyEvent subclass like any other event" do
+      c = TestAnyDispatch.new
+      seen = [] of ::EventHandler::Event
+      c.on(AnyEvent) { |e| seen << e.event }
+      event = AnyDispatchDerived.new(AnyDispatchEvent.new(7))
+      c.emit event
+      c.emit_rescued AnyDispatchDerived, event
+      seen.should eq [event, event]
     end
 
     it "still fires AnyEvent once for a normal concrete emit" do

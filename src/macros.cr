@@ -791,19 +791,20 @@ module EventHandler
             # Emitting an `AnyEvent` directly happens via the module-level
             # `emit(event)` helper when the event is itself an `AnyEvent`.
             \{% if idx != any_idx %}
-              # Only dispatch to `AnyEvent` when something is listening: the
-              # `_emit ::EventHandler::AnyEvent, event` call wraps the event in
-              # a freshly-allocated `AnyEvent.new(event)` before `_emit` reaches
-              # its empty-list fast path, so without this guard every emit with
-              # concrete-type handlers but no `AnyEvent` listener would allocate
-              # and immediately discard one.
-              _emit ::EventHandler::AnyEvent, event if _event_bit?(\{{ any_idx }})
+              # Only dispatch to `AnyEvent` when something is listening:
+              # without this guard every emit with concrete-type handlers but
+              # no `AnyEvent` listener would allocate an `AnyEvent` and
+              # immediately discard it.
+              #
+              # Wrapped explicitly: `_emit AnyEvent, event` would pass an event
+              # of an `AnyEvent` subclass through as the `AnyEvent` itself.
+              _emit ::EventHandler::AnyEvent, ::EventHandler::AnyEvent.new(event) if _event_bit?(\{{ any_idx }})
             \{% end %}
           \{% else %}
             # Never re-dispatch `AnyEvent` to itself, or its handlers fire
             # twice (and receive a doubly-wrapped event).
             \{% if idx != any_idx %}
-              _emit ::EventHandler::AnyEvent, event
+              _emit ::EventHandler::AnyEvent, ::EventHandler::AnyEvent.new(event)
             \{% end %}
           \{% end %}
           _emit(\{{ event_class }}, event)
