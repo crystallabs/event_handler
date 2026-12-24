@@ -64,6 +64,36 @@ module EventHandler
   def emit(event : ::EventHandler::Event)
     emit event.class, event
   end
+
+  # Emits a `T` constructed from *event*, if `T` has a constructor taking
+  # it as the only argument; raises `ArgumentError` otherwise. Decided at
+  # compile time: `emit(event.class, event)` on a plain `Event` must
+  # compile whatever the constructors of the event classes are.
+  private def _emit_built_from(type : T.class, event : U) forall T, U
+    {% begin %}
+      {% inits = T.methods.select(&.name.==("initialize")) %}
+      {% for a in T.ancestors %}
+        {% inits = a.methods.select(&.name.==("initialize")) if inits.empty? && a <= ::EventHandler::Event %}
+      {% end %}
+      {% builds = false %}
+      {% for m in inits %}
+        {% if !T.abstract? && m.args.size > 0 && m.splat_index != 0 && m.args[1..-1].all? { |x| !x.default_value.is_a?(Nop) } %}
+          {% ivar = T.instance_vars.find(&.name.==(m.args[0].internal_name)) %}
+          {% param = ivar ? ivar.type : (m.args[0].restriction.is_a?(Path) ? m.args[0].restriction.resolve? : nil) %}
+          {% builds = true if param && param.union_types.any? { |member| U <= member } %}
+        {% end %}
+      {% end %}
+      {% if builds %}
+        # As in `emit(type, *args)`: not built when nobody listens.
+        if has_handlers?(T) || has_handlers?(::EventHandler::AnyEvent)
+          emit T, T.new(event)
+        end
+        nil
+      {% else %}
+        raise ::ArgumentError.new("Cannot emit #{event.class} as #{type}")
+      {% end %}
+    {% end %}
+  end
 end
 
 require "./macros"

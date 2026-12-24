@@ -882,8 +882,12 @@ module EventHandler
 
       # Fallback of `emit(type, event)`: reached only when *event* is not a
       # *type* (every matching pair resolves to a per-type overload).
+      #
+      # Also reached by `emit(type, *args)` when the only argument is itself
+      # an event (`emit AnyEvent, inner`), as this overload is preferred over
+      # the splat one. So when *type* can be built from *event*, do that.
       def emit(type : ::EventHandler::Event.class, event : ::EventHandler::Event)
-        raise ::ArgumentError.new("Cannot emit #{event.class} as #{type}")
+        _emit_built_from type, event
       end
 
       # :ditto:
