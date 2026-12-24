@@ -535,7 +535,13 @@ module EventHandler
         # may freely call back into `on`/`off`). Centralizes this
         # correctness-sensitive logic so the overloads can't drift apart.
         private def _off_first(type : \{{event_class}}.class, &)
-          w = _event_handler_mutex.synchronize {
+          _announce_removed type, _take_first(type) { |h| yield h }
+        end
+
+        # The locked half of `_off_first`: removes and returns the wrapper,
+        # announcing nothing.
+        private def _take_first(type : \{{event_class}}.class, &)
+          _event_handler_mutex.synchronize {
             if (list = \{{ handlers_list.id }}) && (found = list.find { |h| yield h })
               \{% if ::EventHandler::EMIT_COPY_ON_WRITE %}
                 updated = list.dup
@@ -548,7 +554,6 @@ module EventHandler
               found
             end
           }
-          _announce_removed type, w
         end
 
         # Removes *handler* from the list of handlers for event *type*.
@@ -820,7 +825,8 @@ module EventHandler
         # emitter whose own bookkeeping rides on the event (a teardown
         # notification, say), where one failing listener must not starve the
         # rest. Returns the exceptions raised, in dispatch order, or `nil`
-        # when no handler raised.
+        # when no handler raised. An exception from a `RemoveHandlerEvent`
+        # listener told of a fired once-handler's removal is included.
         #
         # Only synchronous handlers are covered; an asynchronous one runs in
         # its own fiber, which already contains its failure.
@@ -854,7 +860,14 @@ module EventHandler
 
           handlers.each do |handler|
             if handler.once?
-              next unless _off_first(\{{ event_class }}) { |h| h.same?(handler) }
+              next unless _take_first(\{{ event_class }}) { |h| h.same?(handler) }
+              # A raising `RemoveHandlerEvent` listener must neither end the
+              # dispatch nor cost the once-handler, already removed, its run.
+              begin
+                emit_remove_handler_event \{{ event_class }}, handler
+              rescue ex
+                errors << ex
+              end
             end
             begin
               handler.call(event, nil)

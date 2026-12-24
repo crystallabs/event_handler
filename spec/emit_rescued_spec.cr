@@ -42,6 +42,17 @@ module EventHandler
       later.should eq 2
     end
 
+    it "contains a RemoveHandlerEvent listener raising on a once-handler's removal" do
+      c = TestEmitRescued.new
+      order = [] of Int32
+      c.on(::EventHandler::RemoveHandlerEvent) { raise "listener" }
+      c.once(RescuedProbe) { order << 1; raise "once" }
+      c.on(RescuedProbe) { order << 2 }
+      c.emit_rescued(RescuedProbe, 0).try(&.map(&.message)).should eq ["listener", "once"]
+      order.should eq [1, 2]
+      c.handlers(RescuedProbe).size.should eq 1
+    end
+
     it "leaves emit raising at the first failing handler" do
       c = TestEmitRescued.new
       reached = false
