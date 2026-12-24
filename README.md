@@ -828,8 +828,9 @@ and added to the list of event handlers. Once the event is
 emitted and this handler runs, it will forward the received
 event into the Channel.
 `wait` argument *async_send* controls whether the event emitter
-will block on `channel.send` or it will execute it in
-a new fiber. The default value is `false` (`EventHandler.async_send?`).
+executes `channel.send` itself or in a new fiber. The channel has room for
+the event, so the emitter does not block on it either way. The default value
+is `false` (`EventHandler.async_send?`).
 
 A wait ends only when the event is emitted. If its implicit handler is removed
 first (`remove_all_handlers`, `off(type)`), the waiting fiber stays parked, so

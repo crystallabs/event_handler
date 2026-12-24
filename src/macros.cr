@@ -466,7 +466,11 @@ module EventHandler
         # waiting fiber stays parked. Tear down an emitter that may have
         # waiters only after they have been released.
         def wait(type : \{{event_class}}.class, handler : ::Proc(\{{event_class}}, ::Nil)?, async = ::EventHandler.async?, at = ::EventHandler.at_end, async_send = ::EventHandler.async_send?)
-          channel = ::Channel(\{{event_class}}).new
+          # Room for the one event the once-handler sends: it may be emitted
+          # before this fiber reaches `receive`, even by this fiber itself (from
+          # an `AddHandlerEvent` listener), where an unbuffered send would
+          # deadlock.
+          channel = ::Channel(\{{event_class}}).new(1)
           once type, channel, async_send, at
           e = channel.receive
           # Guard against a nil *handler*: the parameter is explicitly typed as
@@ -489,7 +493,7 @@ module EventHandler
         end
         # Blocks until event *type* is emitted and returns emitted event.
         def wait(type : \{{event_class}}.class, async_send = ::EventHandler.async_send?, at = ::EventHandler.at_end)
-          channel = ::Channel(\{{event_class}}).new
+          channel = ::Channel(\{{event_class}}).new(1)
           once type, channel, async_send, at
           channel.receive
         end
