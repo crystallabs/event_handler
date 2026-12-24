@@ -271,7 +271,7 @@ module EventHandler
             raise ::ArgumentError.new("Wrapper for #{wrapper.event_type} cannot be registered for \{{ name.id }}")
           end
 
-          _event_handler_mutex.synchronize do
+          position = _event_handler_mutex.synchronize do
             current = \{{ handlers_list.id }}
             \{% if ::EventHandler::EMIT_COPY_ON_WRITE %}
               # Publish a fresh array so any in-flight `_emit` keeps iterating
@@ -288,8 +288,10 @@ module EventHandler
             # every registration, and the list may be shorter than when it
             # was first inserted (or than the caller assumed).
             at = wrapper.at.clamp(-(updated.size + 1), updated.size)
+            at += updated.size + 1 if at < 0
             updated.insert at, wrapper.unsafe_as(::EventHandler::Wrapper(::Proc(\{{event_class}}, ::Nil)))
             _event_handlers_set \{{ idx }}, updated.unsafe_as(::EventHandler::ErasedHandlers)
+            at
           end
 
           # Only build+dispatch the `AddHandlerEvent` when something is listening
@@ -309,7 +311,7 @@ module EventHandler
               _emit ::EventHandler::AddHandlerEvent, type, wrapper.unsafe_as(::EventHandler::Wrapper(::Proc(::EventHandler::Event, ::Nil)))
             rescue ex
               begin
-                _rollback_insert \{{ event_class }}, wrapper.unsafe_as(::EventHandler::Wrapper(::Proc(\{{event_class}}, ::Nil)))
+                _rollback_insert \{{ event_class }}, wrapper.unsafe_as(::EventHandler::Wrapper(::Proc(\{{event_class}}, ::Nil))), position
               rescue
                 # The original failure is the one to report.
               end
@@ -320,13 +322,14 @@ module EventHandler
           wrapper
         end
 
-        # Undoes one `internal_insert` of *w* (a single copy, should the
-        # wrapper be registered more than once) and announces the removal to
+        # Undoes one `internal_insert` of *w* at *position* and announces the removal to
         # the `RemoveHandlerEvent` listeners, which may already have seen the
-        # matching `AddHandlerEvent`.
-        private def _rollback_insert(type : \{{event_class}}.class, w : ::EventHandler::Wrapper(::Proc(\{{event_class}}, ::Nil))) : ::Nil
+        # matching `AddHandlerEvent`. Should the wrapper be registered more than
+        # once, only the copy at *position* goes, or the last one if a listener
+        # changed the list meanwhile.
+        private def _rollback_insert(type : \{{event_class}}.class, w : ::EventHandler::Wrapper(::Proc(\{{event_class}}, ::Nil)), position : ::Int32) : ::Nil
           removed = _event_handler_mutex.synchronize {
-            if (list = \{{ handlers_list.id }}) && (i = list.index { |h| h.same?(w) })
+            if (list = \{{ handlers_list.id }}) && (i = list[position]?.same?(w) ? position : list.rindex { |h| h.same?(w) })
               \{% if ::EventHandler::EMIT_COPY_ON_WRITE %}
                 updated = list.dup
               \{% else %}

@@ -1,5 +1,11 @@
 require "./spec_helper"
 
+EventHandler.event RollbackOrderEvent
+
+class RollbackOrderEmitter
+  include EventHandler
+end
+
 EventHandler.event RegNamed, name : String
 EventHandler.event RegCounted, n : Int32
 
@@ -109,6 +115,23 @@ describe "EventHandler regressions" do
     expect_raises(Exception, "veto") { e.wait(RegVeto) }
     e.handlers(RegVeto).size.should eq 0
     e.emit RegVeto # must return
+  end
+
+  it "undoes the copy just registered when the wrapper was already in the list" do
+    { {-1, 0}, {0, 1}, {2, 0} }.each do |position, original|
+      c = RollbackOrderEmitter.new
+      w = RollbackOrderEvent::Wrapper.new(at: position) { }
+      others = Array.new(3) { RollbackOrderEvent::Wrapper.new { } }
+      c.on RollbackOrderEvent, w
+      # With `at: 0` a handler ahead of the original tells the copies apart.
+      c.on(RollbackOrderEvent, RollbackOrderEvent::Wrapper.new(at: 0) { }) if original == 1
+      others.each { |other| c.on RollbackOrderEvent, other }
+      before = c.handlers(RollbackOrderEvent)
+      before[original].should be w
+      c.on(EventHandler::AddHandlerEvent) { |e| raise "refused" if e.event == RollbackOrderEvent }
+      expect_raises(Exception, "refused") { c.on RollbackOrderEvent, w }
+      c.handlers(RollbackOrderEvent).map(&.object_id).should eq before.map(&.object_id)
+    end
   end
 
   it "gives a dup'd emitter its own handler lists" do
